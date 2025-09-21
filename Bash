@@ -1,0 +1,118 @@
+#!/bin/bash
+# Setup Script for Airdrop Analyzer Project
+
+echo "🚀 Starting Airdrop Analyzer setup..."
+
+# 1. Init Next.js + Tailwind project
+npx create-next-app@latest airdrop-analyzer --typescript --tailwind --eslint --app --src-dir --import-alias "@/*" -y
+cd airdrop-analyzer
+
+# 2. Install dependencies
+npm install @google/generative-ai @supabase/supabase-js lucide-react framer-motion recharts
+
+# 3. Add basic pages & components
+mkdir -p src/app/api/analyze src/components src/lib
+
+# API Route - /api/analyze
+cat > src/app/api/analyze/route.ts <<'EOF'
+import { NextResponse } from "next/server";
+import { GoogleGenerativeAI } from "@google/generative-ai";
+
+export async function POST(req: Request) {
+  try {
+    const { link, description } = await req.json();
+    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
+    const model = genAI.getGenerativeModel({ model: "gemini-pro" });
+
+    const prompt = `
+Analisis proyek crypto berikut:
+Link: ${link}
+Deskripsi: ${description}
+
+1. Ringkas cara menggarap airdrop.
+2. Berikan skor potensial gain (0-100).
+3. Estimasi reward dan TGE jika ada info.
+4. Kategorikan (testnet, FCFS, staking, quest, dll).
+`;
+
+    const result = await model.generateContent(prompt);
+    return NextResponse.json({ analysis: result.response.text() });
+  } catch (err) {
+    console.error(err);
+    return NextResponse.json({ error: "Failed to analyze project" }, { status: 500 });
+  }
+}
+EOF
+
+# 4. Example frontend (dashboard)
+cat > src/app/page.tsx <<'EOF'
+"use client";
+import { useState } from "react";
+
+export default function Home() {
+  const [link, setLink] = useState("");
+  const [desc, setDesc] = useState("");
+  const [result, setResult] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const handleAnalyze = async () => {
+    setLoading(true);
+    const res = await fetch("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ link, description: desc }),
+    });
+    const data = await res.json();
+    setResult(data.analysis || "Gagal menganalisis");
+    setLoading(false);
+  };
+
+  return (
+    <main className="flex flex-col items-center p-10">
+      <h1 className="text-3xl font-bold mb-6">🚀 Airdrop Analyzer</h1>
+      <input
+        value={link}
+        onChange={(e) => setLink(e.target.value)}
+        placeholder="Masukkan link airdrop"
+        className="border rounded p-2 w-80 mb-2"
+      />
+      <textarea
+        value={desc}
+        onChange={(e) => setDesc(e.target.value)}
+        placeholder="Deskripsi singkat project"
+        className="border rounded p-2 w-80 mb-2"
+      />
+      <button
+        onClick={handleAnalyze}
+        disabled={loading}
+        className="bg-blue-600 text-white px-4 py-2 rounded"
+      >
+        {loading ? "Menganalisis..." : "Analisis"}
+      </button>
+      {result && (
+        <div className="mt-6 border p-4 rounded w-96 text-sm whitespace-pre-line">
+          {result}
+        </div>
+      )}
+    </main>
+  );
+}
+EOF
+
+# 5. Setup env
+cat > .env.local <<'EOF'
+GEMINI_API_KEY=YOUR_GEMINI_API_KEY
+NEXT_PUBLIC_SUPABASE_URL=YOUR_SUPABASE_URL
+NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
+EOF
+
+# 6. Git init and commit
+git init
+git add .
+git commit -m "🚀 Initial commit: Airdrop Analyzer with AI analysis"
+git branch -M main
+
+echo "✅ Project setup complete!"
+echo "👉 Jalankan perintah berikut untuk push ke GitHub:"
+echo "   git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPO.git"
+echo "   git push -u origin main"
